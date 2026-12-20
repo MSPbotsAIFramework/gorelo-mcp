@@ -386,3 +386,28 @@ async def test_list_ticket_statuses_and_types(monkeypatch):
     types = await _call(monkeypatch, rec, "gorelo_list_ticket_types", {})
     assert statuses == {"statuses": STATUSES}
     assert types == {"types": TYPES}
+
+
+@pytest.mark.parametrize("kind", ["time", "comment"])
+@pytest.mark.parametrize("case", ["ok", "absent", "different", "oversize", "changed"])
+async def test_visible_detail(monkeypatch, kind, case):
+    if kind == "time":
+        name, path, key = "gorelo_get_time_entry", "v1/time-entries", 101
+        args = {"time_entry_id": key}
+    else:
+        ticket = "2d137142-9c49-47e1-ae3b-4036bca8c412"
+        key = "c20b50a1-ea61-4e95-9baa-64d2bb2f61d1"
+        name, path = "gorelo_get_ticket_comment", f"v1/tickets/{ticket}/comments"
+        args = {"ticket_id": ticket, "comment_id": key}
+    row = {"Id": key, "CreatedOn": "now", "BodyText": "short", "BodyHtml": "x" * (21000 if case == "oversize" else 1)}
+    detail = dict(row, Id=0 if case == "different" else key, BodyText="expanded", Attachments=["private"])
+    if case == "changed":
+        detail["ConversationId"] = "other"
+    rec = Recorder({"GET " + path: ok_list([] if case == "absent" else [row]), f"GET {path}/{key}": ok_item(detail)})
+    res = await _call(monkeypatch, rec, name, dict(args, limit=10, cursor="next"))
+    if case == "ok":
+        assert res == {"Id": key, "CreatedOn": "now"}
+    else:
+        assert res["error"]["code"] == "invalid_argument"
+    assert dict(rec.requests[0].url.params) == {"PageSize": "10", "Cursor": "next"}
+    assert len(rec.requests) == (1 if case in ("absent", "oversize") else 2)

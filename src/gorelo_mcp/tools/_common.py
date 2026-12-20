@@ -21,6 +21,7 @@ from typing import Annotated, Any
 from mcp.types import ToolAnnotations
 from pydantic import Field
 
+from .._json import MAX_CHARS, compact as encode
 from .._json import dump_json_capped, error_envelope
 from ..api_client import GoreloApiError, GoreloClient
 from ..config import MAX_PAGE_SIZE
@@ -108,3 +109,26 @@ async def run_tool(
 
 def _ms(started: float) -> int:
     return int((time.monotonic() - started) * 1000)
+
+
+async def visible_record(
+    client: GoreloClient, path: str, params: dict, key: str, record_id: str | int, fields: tuple[str, ...]
+) -> dict:
+    """Require a complete page and return only values unchanged in the detail response."""
+    def matches(row: Any) -> bool:
+        return isinstance(row, dict) and type(row.get("Id")) is type(record_id) and row["Id"] == record_id
+
+    payload = await client.get(path, params)
+    rows = data(payload)
+    if isinstance(rows, list) and len(encode(page_cursor(payload, key))) <= MAX_CHARS:
+        for row in rows:
+            if not matches(row):
+                continue
+            detail = data(await client.get(f"{path}/{record_id}"))
+            if not matches(detail) or row.get("ConversationId") != detail.get("ConversationId"):
+                break
+            return {
+                k: detail[k] for k in fields if k in row and k in detail
+                and type(detail[k]) in (str, int, float) and type(row[k]) is type(detail[k]) and row[k] == detail[k]
+            }
+    raise ValueError("Record not visible on the specified complete list page.")

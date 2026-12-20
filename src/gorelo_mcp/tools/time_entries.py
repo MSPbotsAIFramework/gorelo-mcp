@@ -19,7 +19,7 @@ from mcp.server.fastmcp import FastMCP
 from pydantic import Field
 
 from ..api_client import GoreloClient
-from ._common import READ_ONLY, WRITES, ClientFactory, Cursor, Limit, compact, data, page_cursor, paging, run_tool
+from ._common import READ_ONLY, WRITES, ClientFactory, Cursor, Limit, compact, data, page_cursor, paging, run_tool, visible_record
 
 # 1 = Billable, 2 = No charge, 3 = Non-billable (CreateTimeEntryCommand.BillableStatusId, fixed enum).
 _BILLABLE_STATUS_TO_ID = {"billable": 1, "no_charge": 2, "non_billable": 3}
@@ -89,3 +89,17 @@ def register(mcp: FastMCP, client_factory: ClientFactory) -> None:
             return data(await client.post("v1/time-entries", body))
 
         return await run_tool("gorelo_log_time_entry", client_factory, action)
+
+    @mcp.tool(annotations=READ_ONLY.model_copy(update={"destructiveHint": False}), meta={"category": "time", "tags": ["entries"], "requiresExplicitGrant": False})
+    async def gorelo_get_time_entry(
+        time_entry_id: Annotated[int, Field(strict=True, ge=1, le=9223372036854775807)],
+        limit: Limit = 50,
+        cursor: Cursor = None,
+    ) -> str:
+        """Read one time entry on the specified unfiltered page, excluding attachments."""
+
+        async def action(client: GoreloClient) -> dict:
+            fields = ("Id", "StartedOn", "EndedOn", "ActualHours", "AdjustedHours", "CreatedOn", "UpdatedOn")
+            return await visible_record(client, "v1/time-entries", paging(limit, cursor), "time_entries", time_entry_id, fields)
+
+        return await run_tool("gorelo_get_time_entry", client_factory, action)

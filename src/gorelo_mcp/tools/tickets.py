@@ -14,13 +14,14 @@
 """Service desk tickets, comments and the status/type/priority reference lookups."""
 
 from typing import Annotated, Any
+from uuid import UUID
 
 from mcp.server.fastmcp import FastMCP
 from pydantic import Field
 
 from .._lookups import by_name, ids_by_names, name_or_id_to_int, priority_rows, source_rows, status_rows, type_rows
 from ..api_client import GoreloClient
-from ._common import READ_ONLY, WRITES, ClientFactory, Cursor, Limit, compact, data, page_cursor, paging, run_tool
+from ._common import READ_ONLY, WRITES, ClientFactory, Cursor, Limit, compact, data, page_cursor, paging, run_tool, visible_record
 
 TicketId = Annotated[str, Field(description="Gorelo ticket id (uuid).", min_length=1)]
 
@@ -186,3 +187,14 @@ def register(mcp: FastMCP, client_factory: ClientFactory) -> None:
             return created
 
         return await run_tool("gorelo_add_ticket_comment", client_factory, action)
+
+    @mcp.tool(annotations=READ_ONLY.model_copy(update={"destructiveHint": False}), meta={"category": "tickets", "tags": ["comments"], "requiresExplicitGrant": False})
+    async def gorelo_get_ticket_comment(ticket_id: UUID, comment_id: UUID, limit: Limit = 50, cursor: Cursor = None) -> str:
+        """Read a visible comment on the specified ticket page. Omit HTML, attachments and expanded text."""
+
+        async def action(client: GoreloClient) -> dict:
+            fields = ("Id", "ConversationId", "BodyText", "CreatedOn", "UpdatedOn")
+            path = f"v1/tickets/{ticket_id}/comments"
+            return await visible_record(client, path, paging(limit, cursor), "comments", str(comment_id), fields)
+
+        return await run_tool("gorelo_get_ticket_comment", client_factory, action)

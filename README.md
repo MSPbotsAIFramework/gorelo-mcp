@@ -97,12 +97,12 @@ that change data.
 
 | Area | Tools |
 |---|---|
-| Tickets | `gorelo_list_tickets` (query, status_names, priority_names, type_names, client_ids, contact_ids, lead_assignee_ids, updated/created since/before), `gorelo_get_ticket` (**ticket_id**), `gorelo_list_ticket_comments` (**ticket_id**, conversation_type, conversation_id); **write**: `gorelo_create_ticket` (**title**, **client_id**, **status_name_or_id**, **type_name_or_id**, **group_id**, description, contact_id, priority_name, source_name), `gorelo_add_ticket_comment` (**ticket_id**, **body**, conversation_id) |
+| Tickets | `gorelo_list_tickets` (query, status_names, priority_names, type_names, client_ids, contact_ids, lead_assignee_ids, updated/created since/before), `gorelo_get_ticket` (**ticket_id**), `gorelo_list_ticket_comments` (**ticket_id**, conversation_type, conversation_id), `gorelo_get_ticket_comment` (**ticket_id**, **comment_id**); **write**: `gorelo_create_ticket` (**title**, **client_id**, **status_name_or_id**, **type_name_or_id**, **group_id**, description, contact_id, priority_name, source_name), `gorelo_add_ticket_comment` (**ticket_id**, **body**, conversation_id) |
 | Reference | `gorelo_list_ticket_statuses`, `gorelo_list_ticket_types` (no args — resolve the tenant-specific ids `status_names`/`type_names` and `gorelo_create_ticket` need; priority is a fixed `none`/`urgent`/`high`/`normal`/`low` scale, no lookup call needed) |
 | Clients | `gorelo_list_clients` (query, status_ids, group_ids, updated/created since/before), `gorelo_get_client` (**client_id**) |
 | Contacts | `gorelo_list_contacts` (query, client_ids, status_ids, updated/created since/before), `gorelo_get_contact` (**contact_id**) |
 | Contracts | `gorelo_list_contracts` (query, client_ids, status_ids), `gorelo_get_contract` (**contract_id**) |
-| Time | `gorelo_list_time_entries` (client_ids, ticket_ids, user_ids, started_since/before); **write**: `gorelo_log_time_entry` (**ticket_id**, **started_on**, **ended_on or actual_hours**, comment, billable_status, user_id) |
+| Time | `gorelo_list_time_entries` (client_ids, ticket_ids, user_ids, started_since/before), `gorelo_get_time_entry` (**time_entry_id**); **write**: `gorelo_log_time_entry` (**ticket_id**, **started_on**, **ended_on or actual_hours**, comment, billable_status, user_id) |
 | Assets | `gorelo_list_agent_assets` (query, client_ids, status_ids), `gorelo_get_agent_asset` (**agent_asset_id**) |
 
 Naming follows `gorelo_<verb>_<resource>`. Bold parameters are required. `status_ids`/`group_ids`
@@ -165,6 +165,8 @@ uv run pytest
 ```
 
 ## Delivery notes
+
+- The [Gorelo public OpenAPI](https://api.usw.gorelo.io/swagger/v1/swagger.json) checked on 2026-12-21 covers 107 paths and 173 operations. New comment and time-entry detail tools check the matching unfiltered cursor page before the detail GET. Reduce limit if a page exceeds the output cap. Only unchanged scalar fields are included.
 
 - **First version (17 tools, PRD-21211).** Built clean-room against Gorelo's own public OpenAPI
   document (`GET /swagger/v1/swagger.json` on either regional host; fetched 2026-11-02, OpenAPI

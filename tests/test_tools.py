@@ -24,6 +24,8 @@ from gorelo_mcp.server import INSTRUCTIONS, create_mcp_server
 # Tool names and required params are a public contract: existing agents and
 # tenant connections depend on them. Changing this snapshot is a breaking change.
 EXPECTED_TOOLS: dict[str, set[str]] = {
+    "gorelo_get_ticket_comment": {"ticket_id", "comment_id"},
+    "gorelo_get_time_entry": {"time_entry_id"},
     "gorelo_list_tickets": set(),
     "gorelo_get_ticket": {"ticket_id"},
     "gorelo_list_ticket_comments": {"ticket_id"},
@@ -57,7 +59,7 @@ def tools():
 def test_tool_names_are_stable(tools):
     """TC-GORELO-019: tools/list returns exactly the 17 tools in the design's table."""
     assert set(tools) == set(EXPECTED_TOOLS)
-    assert len(tools) == 17
+    assert len(tools) == 19
 
 
 @pytest.mark.parametrize("name", sorted(EXPECTED_TOOLS))
