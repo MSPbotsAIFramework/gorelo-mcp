@@ -92,14 +92,21 @@ def register(mcp: FastMCP, client_factory: ClientFactory) -> None:
 
     @mcp.tool(annotations=READ_ONLY.model_copy(update={"destructiveHint": False}), meta={"category": "time", "tags": ["entries"], "requiresExplicitGrant": False})
     async def gorelo_get_time_entry(
-        time_entry_id: Annotated[int, Field(strict=True, ge=1, le=9223372036854775807)],
+        time_entry_id: Annotated[int, Field(strict=True, ge=1, le=9007199254740991)]
+        | Annotated[str, Field(strict=True, pattern=r"^[1-9][0-9]{0,18}$")],
         limit: Limit = 50,
         cursor: Cursor = None,
     ) -> str:
-        """Read one time entry on the specified unfiltered page, excluding attachments."""
+        """Read a visible time entry. Supply large IDs as decimal strings to preserve precision."""
 
         async def action(client: GoreloClient) -> dict:
             fields = ("Id", "StartedOn", "EndedOn", "ActualHours", "AdjustedHours", "CreatedOn", "UpdatedOn")
-            return await visible_record(client, "v1/time-entries", paging(limit, cursor), "time_entries", time_entry_id, fields)
+            key = int(time_entry_id)
+            if key > 9223372036854775807:
+                raise ValueError("Expected a positive signed 64-bit time entry ID.")
+            item = await visible_record(client, "v1/time-entries", paging(limit, cursor), "time_entries", key, fields)
+            if key > 9007199254740991:
+                item["Id"] = str(key)
+            return item
 
         return await run_tool("gorelo_get_time_entry", client_factory, action)

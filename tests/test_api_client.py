@@ -411,3 +411,26 @@ async def test_visible_detail(monkeypatch, kind, case):
         assert res["error"]["code"] == "invalid_argument"
     assert dict(rec.requests[0].url.params) == {"PageSize": "10", "Cursor": "next"}
     assert len(rec.requests) == (1 if case in ("absent", "oversize") else 2)
+
+
+@pytest.mark.parametrize("key", [9007199254740991, "9007199254740993", "9223372036854775807"])
+async def test_time_id_precision(monkeypatch, key):
+    row = {"Id": int(key)}
+    rec = Recorder({"v1/time-entries": ok_list([row]), f"v1/time-entries/{key}": ok_item(row)})
+    result = await _call(monkeypatch, rec, "gorelo_get_time_entry", {"time_entry_id": key})
+    assert result == {"Id": key}
+    assert rec.requests[-1].url.path == f"/v1/time-entries/{key}"
+
+
+@pytest.mark.parametrize("key", [9007199254740992, True, "09", "9223372036854775808"])
+async def test_invalid_time_id_not_sent(monkeypatch, key):
+    from mcp.server.fastmcp.exceptions import ToolError
+
+    rec = Recorder()
+    try:
+        result = await _call(monkeypatch, rec, "gorelo_get_time_entry", {"time_entry_id": key})
+    except ToolError:
+        pass
+    else:
+        assert result["error"]["code"] == "invalid_argument"
+    assert not rec.requests
