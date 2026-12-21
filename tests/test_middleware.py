@@ -132,3 +132,41 @@ def test_concurrent_requests_do_not_share_credentials():
 def test_credentials_repr_hides_key():
     seen = _run_middleware([(b"x-gorelo-api-key", b"very-secret-key"), (b"x-gorelo-region", b"us")])
     assert "very-secret-key" not in repr(seen["credentials"])
+
+
+PROBE = MCP_HEADERS | {"X-Gorelo-Api-Key": "probe-placeholder", "X-Gorelo-Region": "probe-placeholder"}
+INITIALIZED = {"jsonrpc": "2.0", "method": "notifications/initialized"}
+CALL = {"jsonrpc": "2.0", "id": 2, "method": "tools/call", "params": {"name": "unavailable"}}
+
+
+def test_catalog_handshake_has_no_client(monkeypatch):
+    import json
+
+    def forbid(*args, **kwargs):
+        pytest.fail("discovery must not construct a client")
+
+    monkeypatch.setattr("gorelo_mcp.server.GoreloClient", forbid)
+    init = {"jsonrpc": "2.0", "method": "initialize", "id": 0, "params": {
+        "protocolVersion": "2025-03-26", "capabilities": {}, "clientInfo": {"name": "test", "version": "1"}}}
+    with _client() as client:
+        assert client.post("/mcp", json=init, headers=PROBE).status_code == 200
+        assert client.post("/mcp", json=INITIALIZED, headers=PROBE).status_code == 202
+        res = client.post("/mcp", json=LIST_TOOLS, headers=PROBE)
+        old = client.post("/mcp", json=LIST_TOOLS, headers=MCP_HEADERS | CREDS)
+        assert res.status_code == old.status_code == 200
+        def result(response):
+            return next(json.loads(line[5:])["result"] for line in response.text.splitlines() if line.startswith("data:"))
+        listing = result(res)
+        assert listing == result(old) and len(listing["tools"]) == 19 and not listing.get("nextCursor")
+
+
+def test_probe_rejects_other_requests():
+    with _client() as client:
+        for body in (CALL, [LIST_TOOLS, CALL], [LIST_TOOLS], INITIALIZED | {"id": 1}, {},
+                     LIST_TOOLS | {"method":"ping"}, LIST_TOOLS | {"id":None}):
+            assert client.post("/mcp", json=body, headers=PROBE).status_code == 401
+        for wire in (b'{"jsonrpc":"2.0","method":"tools/call","id":1,"method":"tools/list"}', b"{", b" " * 16385):
+            assert client.post("/mcp", content=wire, headers=PROBE).status_code == 401
+        for headers in (PROBE | {"X-Gorelo-Region":"us"}, PROBE | {"X-Gorelo-Api-Key":"not-a-key"},
+                        list(PROBE.items()) + [("X-Gorelo-Region", "us")]):
+            assert client.post("/mcp", json=LIST_TOOLS, headers=headers).status_code == 401

@@ -14,6 +14,7 @@
 """FastMCP factory and the per-request credential middleware."""
 
 import contextvars
+import json
 import re
 import uuid
 from collections.abc import Callable
@@ -83,6 +84,44 @@ def _clean_region(value: str | None) -> str | None:
     return text if text in REGION_HOSTS else None
 
 
+_PROBE = "probe-placeholder"
+
+
+def _unique_object(pairs):
+    data = dict(pairs)
+    if len(data) != len(pairs):
+        raise ValueError
+    return data
+
+
+async def _probe_body(receive: Receive) -> bytes | None:
+    """Accept a single, bounded MCP discovery message. Never dispatch a batch."""
+    body = bytearray()
+    while True:
+        message = await receive()
+        if message["type"] != "http.request":
+            return None
+        part = message.get("body", b"")
+        if len(body) + len(part) > 16384:
+            return None
+        body.extend(part)
+        if not message.get("more_body", False):
+            break
+    try:
+        data = json.loads(body.decode("utf-8"), object_pairs_hook=_unique_object)
+    except (ValueError, RecursionError):
+        return None
+    if not isinstance(data, dict) or data.get("jsonrpc") != "2.0" or not isinstance(data.get("params", {}), dict):
+        return None
+    if data.keys() - {"jsonrpc", "method", "params", "id"}:
+        return None
+    if data.get("method") == "notifications/initialized":
+        return bytes(body) if "id" not in data else None
+    if data.get("method") in ("initialize", "tools/list") and type(data.get("id")) in (int, str):
+        return bytes(body)
+    return None
+
+
 class GatewayCredentialsMiddleware:
     """Reads the Gorelo API key and region on /mcp requests into the request context."""
 
@@ -95,6 +134,29 @@ class GatewayCredentialsMiddleware:
             return
 
         request = Request(scope)
+        values = [request.headers.getlist(k) for k in REQUIRED_HEADERS]
+        if any(v.strip() == _PROBE for group in values for v in group):
+            body = None
+            if (values == [[_PROBE], [_PROBE]] and scope.get("method") == "POST"
+                    and scope["path"] == "/mcp" and not request.headers.get("content-encoding")):
+                body = await _probe_body(receive)
+            if body is None:
+                await JSONResponse({"error": "Invalid credentials"}, status_code=401)(scope, receive, send)
+                return
+            pending = [body]
+
+            async def replay():
+                if pending:
+                    return {"type": "http.request", "body": pending.pop(), "more_body": False}
+                return await receive()
+
+            token = _credentials_var.set(None)
+            try:
+                await self.app(scope, replay, send)
+            finally:
+                _credentials_var.reset(token)
+            return
+
         api_key = _clean(request.headers.get(HEADER_API_KEY))
         region_raw = _clean(request.headers.get(HEADER_REGION))
         region = _clean_region(region_raw)
