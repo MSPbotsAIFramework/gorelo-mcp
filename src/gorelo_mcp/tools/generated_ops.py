@@ -1041,7 +1041,7 @@ OPS = [{'name': 'gorelo_post_v1_alerts',
  {'name': 'gorelo_get_v1_time_entries',
   'method': 'GET',
   'path': '/v1/time-entries',
-  'cls': 'read',
+  'cls': 'restricted_read',
   'summary': 'Lists logged time across every ticket and task, narrowed by any of the filters. **Required scope:** any one of '
              '`Billing:read`, `Tickets:read` One flat collection rather than a list per ticket, because time is pulled across tickets for '
              "billing sync, reporting and dashboards. Pass `ticketIds` to get a single ticket's time. Every filter is optional and "
@@ -1196,7 +1196,7 @@ OPS = [{'name': 'gorelo_post_v1_alerts',
  {'name': 'gorelo_get_v1_time_entries_time_entry_id',
   'method': 'GET',
   'path': '/v1/time-entries/{timeEntryId}',
-  'cls': 'read',
+  'cls': 'restricted_read',
   'summary': 'Gets a single time entry by id. **Required scope:** any one of `Billing:read`, `Tickets:read` The same shape as one item of '
              '`GET /v1/time-entries`, so a caller can follow up a page with a single read, or re-read an entry after changing it, without '
              'a second mapping. The entry is addressed by its id alone; the authenticated service provider is what scopes the lookup, so '
@@ -1629,7 +1629,7 @@ OPS = [{'name': 'gorelo_post_v1_alerts',
  {'name': 'gorelo_get_v1_invoices',
   'method': 'GET',
   'path': '/v1/invoices',
-  'cls': 'read',
+  'cls': 'restricted_read',
   'summary': "Lists the service provider's invoices, filtered and sorted. **Required scope:** `Billing:read` Every filter is optional and "
              'combining two narrows to invoices that satisfy both. Each id filter is a comma-separated list and an invoice matches if its '
              'id is any of them; a value that is not an id is rejected with 400. A well-formed value that matches nothing is an empty '
@@ -1819,7 +1819,7 @@ OPS = [{'name': 'gorelo_post_v1_alerts',
  {'name': 'gorelo_get_v1_invoices_invoice_id',
   'method': 'GET',
   'path': '/v1/invoices/{invoiceId}',
-  'cls': 'read',
+  'cls': 'restricted_read',
   'summary': 'Gets one invoice, with its attachments and line items. **Required scope:** `Billing:read` Same fields as `GET /v1/invoices`, '
              'plus `Description`, `Attachments` and `LineItems`. An invoice that does not exist, or belongs to another service provider, '
              'is a 404 - the two are never distinguished. A bundle is one line: its quantity, price, cost, amount and tax are the '
@@ -4322,7 +4322,7 @@ OPS = [{'name': 'gorelo_post_v1_alerts',
  {'name': 'gorelo_get_v1_projects_project_id_comments',
   'method': 'GET',
   'path': '/v1/projects/{projectId}/comments',
-  'cls': 'read',
+  'cls': 'restricted_read',
   'summary': "Returns a project's comments, newest first. **Required scope:** `Project:read` (Projects) Cursor-paginated. Attachment and "
              'inline-image links carry a time-limited access token that expires, so fetch the comment again rather than storing a url. '
              'Rows carry `BodyTruncated` so this list has the same shape as the task comment list, but it is always false here: a project '
@@ -4368,7 +4368,7 @@ OPS = [{'name': 'gorelo_post_v1_alerts',
  {'name': 'gorelo_get_v1_projects_project_id_comments_comment_id',
   'method': 'GET',
   'path': '/v1/projects/{projectId}/comments/{commentId}',
-  'cls': 'read',
+  'cls': 'restricted_read',
   'summary': 'Returns one comment on a project. **Required scope:** `Project:read` (Projects)',
   'params': [{'py': 'project_id',
               'wire': 'projectId',
@@ -4571,7 +4571,7 @@ OPS = [{'name': 'gorelo_post_v1_alerts',
  {'name': 'gorelo_get_v1_projects_project_id_tasks_task_id_comments',
   'method': 'GET',
   'path': '/v1/projects/{projectId}/tasks/{taskId}/comments',
-  'cls': 'read',
+  'cls': 'restricted_read',
   'summary': "Returns a task's comments, newest first. **Required scope:** `Project:read` (Projects) Cursor-paginated. Filter from "
              'broadest to narrowest: send nothing for every comment; conversationType to select kinds; or a single conversationType '
              'together with conversationId for one specific conversation. Attachment and inline-image links carry a time-limited access '
@@ -4715,7 +4715,7 @@ OPS = [{'name': 'gorelo_post_v1_alerts',
  {'name': 'gorelo_get_v1_projects_project_id_tasks_task_id_comments_18a0a3',
   'method': 'GET',
   'path': '/v1/projects/{projectId}/tasks/{taskId}/comments/{commentId}',
-  'cls': 'read',
+  'cls': 'restricted_read',
   'summary': 'Returns one comment on a task. **Required scope:** `Project:read` (Projects) Always returns the whole body, so there is no '
              '`BodyTruncated` field: a body stored outside the document - an emailed-in comment - is read back here. If that stored body '
              'cannot be reached, `BodyHtml` is null rather than empty, to distinguish a body that is unavailable from a comment that has '
@@ -5238,7 +5238,7 @@ OPS = [{'name': 'gorelo_post_v1_alerts',
  {'name': 'gorelo_get_v1_tickets_ticket_id_comments_comment_id',
   'method': 'GET',
   'path': '/v1/tickets/{ticketId}/comments/{commentId}',
-  'cls': 'read',
+  'cls': 'restricted_read',
   'summary': 'Gets a single comment on a ticket. Same shape as a comments-list item except that the full `BodyHtml` is always include…. '
              '**Required scope:** `Tickets:read`',
   'params': [{'py': 'ticket_id',
@@ -5341,7 +5341,7 @@ OPS = [{'name': 'gorelo_post_v1_alerts',
  {'name': 'gorelo_get_v1_tickets_ticket_id_comments',
   'method': 'GET',
   'path': '/v1/tickets/{ticketId}/comments',
-  'cls': 'read',
+  'cls': 'restricted_read',
   'summary': 'Lists the comments on a ticket using cursor pagination. Comments read oldest-first by default, like a conversation top…. '
              '**Required scope:** `Tickets:read`',
   'params': [{'py': 'ticket_id',
