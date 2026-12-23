@@ -20,7 +20,7 @@ from mcp.server.fastmcp import FastMCP
 from pydantic import Field
 
 from .._lookups import by_name, ids_by_names, name_or_id_to_int, priority_rows, source_rows, status_rows, type_rows
-from ..api_client import GoreloClient
+from ..api_client import GoreloApiError, GoreloClient
 from ._common import READ_ONLY, WRITES, ClientFactory, Cursor, Limit, compact, data, page_cursor, paging, run_tool, visible_record
 
 TicketId = Annotated[str, Field(description="Gorelo ticket id (uuid).", min_length=1)]
@@ -156,9 +156,12 @@ def register(mcp: FastMCP, client_factory: ClientFactory) -> None:
             created = data(await client.post("v1/tickets", body))
             ticket_id = created.get("Id") if isinstance(created, dict) else None
             if not ticket_id:
-                return created
+                raise GoreloApiError(200, "Gorelo answered without the ticket id", write=True, unknown=True)
             # CreateTicketResult only carries Id; fetch the record once more for DisplayNumber.
-            ticket = data(await client.get(f"v1/tickets/{ticket_id}"))
+            try:
+                ticket = data(await client.get(f"v1/tickets/{ticket_id}"))
+            except GoreloApiError:
+                return {"id": ticket_id, "note": "The ticket was created; do not create it again. Looking up its display number failed."}
             display_number = ticket.get("DisplayNumber") if isinstance(ticket, dict) else None
             return compact({"id": ticket_id, "display_number": display_number})
 

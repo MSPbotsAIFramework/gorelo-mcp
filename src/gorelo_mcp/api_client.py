@@ -92,13 +92,34 @@ def classify_status(status_code: int) -> tuple[str, bool]:
     return "upstream_error", True
 
 
+UNKNOWN_OUTCOME = (
+    "Result unknown: the change may already have been carried out. "
+    "Check in Gorelo first; do not run it again before that."
+)
+NOT_RUN = "Not carried out: Gorelo is rate limiting (HTTP 429). Nothing was changed. Wait a moment, then it can be sent again."
+
+
 class GoreloApiError(Exception):
-    def __init__(self, status_code: int, message: str):
+    def __init__(self, status_code: int, message: str, *, write: bool = False, unknown: bool = False):
         self.status_code = status_code
         self.message = message
+        self.write = write  # raised by a change request: it was sent once and is never retried
+        self.unknown = unknown  # a change whose outcome cannot be told from the answer
         super().__init__(f"Gorelo API error {status_code}: {message}")
 
+    @property
+    def refused(self) -> bool:
+        """True when Gorelo answered with a 4xx and so did not carry the change out."""
+        return not self.unknown and 400 <= self.status_code < 500 and self.status_code != 408
+
     def to_envelope(self) -> str:
+        if self.write:
+            if self.status_code == 429:
+                return error_envelope("rate_limited", NOT_RUN, True)
+            if not self.refused:
+                return error_envelope("upstream_error", UNKNOWN_OUTCOME, False)
+            code, _ = classify_status(self.status_code)
+            return error_envelope(code, self.message, False)
         code, retryable = classify_status(self.status_code)
         return error_envelope(code, self.message, retryable)
 
@@ -139,11 +160,13 @@ class GoreloClient:
         *,
         json_body: Any = None,
         headers: dict[str, str] | None = None,
+        side_effect: bool = False,
         **_unused: Any,
     ) -> Any:
         """Generic call; spec-generated tools pass json_body and the spec path ("/v1/...")."""
         if json_body is not None and body is None:
             body = json_body
+        write = method.upper() != "GET" or side_effect
         http = self._http or _get_shared_http_client()
         url = f"{self.base_url}/{path.lstrip('/')}"
         query = {k: _param_value(v) for k, v in (params or {}).items() if v is not None}
@@ -158,21 +181,20 @@ class GoreloClient:
                 kwargs: dict[str, Any] = {"params": query, "headers": headers}
                 if body is not None:
                     kwargs["json"] = body
-                resp = await http.request(method, url, **kwargs)
+                resp = await http.request(method, url, follow_redirects=False, **kwargs)
                 status = resp.status_code
             except httpx.TimeoutException:
-                status, error = 0, GoreloApiError(0, f"Timed out calling Gorelo ({method} {path})")
+                status, error = 0, GoreloApiError(0, f"Timed out calling Gorelo ({method} {path})", write=write)
             except httpx.RequestError as e:
-                status, error = 0, GoreloApiError(0, f"Network error calling Gorelo ({method} {path}): {type(e).__name__}")
+                status, error = 0, GoreloApiError(0, f"Network error calling Gorelo ({method} {path}): {type(e).__name__}", write=write)
 
             logger.info(
                 "gorelo_api method=%s path=%s status=%s ms=%d attempt=%d",
                 method, path, status, (time.monotonic() - t0) * 1000, attempt,
             )
 
-            # 429 is refused before processing, so any method may retry it; other
-            # failures are retried only for reads, so a write never runs twice.
-            retryable = status == 429 or (method == "GET" and (status == 0 or status >= 500))
+            # A write is sent exactly once; only reads are retried.
+            retryable = not write and (status == 429 or status == 0 or status >= 500)
             if retryable and attempt < _MAX_RETRIES:
                 delay = _retry_delay(resp, attempt)
                 if time.monotonic() - started + delay < _CALL_BUDGET_SECONDS:
@@ -183,19 +205,27 @@ class GoreloClient:
                 raise error
             assert resp is not None
             if resp.status_code >= 400:
-                raise GoreloApiError(resp.status_code, _error_message(resp, method, path))
+                raise GoreloApiError(resp.status_code, _error_message(resp, method, path), write=write)
+            if write and resp.status_code >= 300:  # a redirect is never followed, so what happened is unknown
+                raise GoreloApiError(resp.status_code, f"Unexpected HTTP {resp.status_code} for {method} {path}", write=True, unknown=True)
             if not resp.content or not resp.content.strip():
+                if write and resp.status_code != 204:
+                    raise GoreloApiError(resp.status_code, "Empty answer to a change", write=True, unknown=True)
                 return None
             try:
                 payload = resp.json()
             except ValueError:
+                if write:
+                    raise GoreloApiError(resp.status_code, "Answer to a change is not JSON", write=True, unknown=True)
                 return {"raw_response": resp.text[:2000]}
             # Gorelo can answer HTTP 200 with IsSuccess: false and a non-empty
             # Notifications array (AC12/TC-GORELO-018) — that is an error too.
             if isinstance(payload, dict) and payload.get("IsSuccess") is False and payload.get("Notifications"):
                 fallback = f"Gorelo rejected the request for {method} {path}"
                 detail = _notifications_text(payload.get("Notifications"))
-                raise GoreloApiError(400, f"{fallback}: {detail}" if detail else fallback)
+                raise GoreloApiError(400, f"{fallback}: {detail}" if detail else fallback, write=write)
+            if write and isinstance(payload, dict) and payload.get("IsSuccess") is False:
+                raise GoreloApiError(resp.status_code, "Answer to a change says it failed without a reason", write=True, unknown=True)
             return payload
 
 
