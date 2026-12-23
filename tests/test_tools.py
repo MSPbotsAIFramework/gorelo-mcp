@@ -58,6 +58,9 @@ def tools():
 
 def test_tool_names_are_stable(tools):
     """TC-GORELO-019: tools/list returns exactly the 17 tools in the design's table."""
+    from gorelo_mcp.tools.generated_ops import OPS
+
+    assert not (set(tools) & {o["name"] for o in OPS}), "generated tools must be default-off"
     assert set(tools) == set(EXPECTED_TOOLS)
     assert len(tools) == 19
 
