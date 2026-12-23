@@ -130,11 +130,24 @@ class GoreloClient:
     async def post(self, path: str, body: Any = None) -> Any:
         return await self.request("POST", path, body=body)
 
-    async def request(self, method: str, path: str, params: dict[str, Any] | None = None, body: Any = None) -> Any:
+    async def request(
+        self,
+        method: str,
+        path: str,
+        params: dict[str, Any] | None = None,
+        body: Any = None,
+        *,
+        json_body: Any = None,
+        headers: dict[str, str] | None = None,
+        **_unused: Any,
+    ) -> Any:
+        """Generic call; spec-generated tools pass json_body and the spec path ("/v1/...")."""
+        if json_body is not None and body is None:
+            body = json_body
         http = self._http or _get_shared_http_client()
         url = f"{self.base_url}/{path.lstrip('/')}"
         query = {k: _param_value(v) for k, v in (params or {}).items() if v is not None}
-        headers = self._headers()
+        headers = {**(headers or {}), **self._headers()}
         started = time.monotonic()
         attempt = 0
         while True:
