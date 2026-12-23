@@ -148,3 +148,18 @@ def test_withheld_fields_are_not_returned():
     out = json.loads(G.render(data, frozenset()))
     row = out["Data"][0]
     assert row == {"Id": 1, "Name": "x", "UnitPrice": 9, "Attachments": [{"Name": "f"}]}
+
+
+def test_more_withheld_keys_and_paging_hint():
+    row = {"Id": 1, "AdminPassword": "p", "CustomProperties": {"a": 1}, "BillRate": 3, "DownloadUri": "u", "Hash": "h"}
+    assert json.loads(G.render({"Data": [row]}, frozenset()))["Data"] == [{"Id": 1}]
+    out = json.loads(G.render({"Data": [{"Id": i} for i in range(80)]}, frozenset({"page_size", "cursor"})))
+    assert "page_size" in out["Data"][-1]["_truncated"]
+
+
+@pytest.mark.asyncio
+async def test_json_null_answer_to_a_change_is_unknown():
+    client, _ = _client(lambda r: httpx.Response(200, text="null"))
+    with pytest.raises(GoreloApiError) as e:
+        await client.request("POST", "/v1/x", json_body={})
+    assert json.loads(e.value.to_envelope())["error"]["retryable"] is False

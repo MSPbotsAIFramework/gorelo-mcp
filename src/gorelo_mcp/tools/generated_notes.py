@@ -1,9 +1,12 @@
 """Vendor settings for the generated Gorelo tools (read by generated.py)."""
 # Never returned by any tool: cost rates, custom field values, attachment / public / remote links and their access tokens.
 DROP_PATTERN = (
-    r"cost|margin|payrate|hourlyrate|laborrate|customfield|custom_field|remote|token|signature|url$|link$"
+    r"cost|margin|markup|buyprice|purchaseprice|payrate|hourlyrate|laborrate|billrate|billingrate|technicianrate|wage|salary|"
+    r"customfield|custom_field|customproperties|customattributes|customdata|userdefined|extendedproperties|"
+    r"remote|token|signature|url$|uri$|link$|href|password|passwd|secret|credential|hash|cookie|connectionstring|privatekey|webhook"
 )
 UNTESTED = True
+PAGING_PARAMS = (("page_size", "cursor"),)
 
 _RECOVERABLE = "Soft delete: the record is deactivated, not removed, and can be recovered in the Gorelo app."
 _NOT_RECOVERABLE = "Cannot be undone through this API."
@@ -40,4 +43,19 @@ EFFECTS = {
     "gorelo_get_v1_invoices": "Returns invoices with client, amounts and status.",
     "gorelo_get_v1_invoices_invoice_id": "Returns an invoice with its line items and attachments' names.",
     "gorelo_get_v1_api_keys": "Returns API key records (names, scopes, dates); key values are never returned.",
+    "gorelo_get_v1_documents_document_id": "Returns the document body and attachment names.",
+    "gorelo_get_v1_documents_document_id_versions": "Returns the version history of a document.",
+    "gorelo_get_v1_documents_document_id_versions_version_id": "Returns an old version's body and attachments.",
+    "gorelo_get_v1_documents_document_id_related_items": "Returns the records a document is linked to, including passwords by reference only.",
+    "gorelo_get_v1_documents_structured": "Returns structured document templates.",
+    "gorelo_get_v1_documents_structured_structured_document_id": "Returns a structured document with its fields.",
+    "gorelo_get_v1_documents_structured_structured_document_i_a8dea4": "Returns submissions with the answers given, which may be personal or confidential.",
+    "gorelo_get_v1_documents_structured_structured_document_i_304941": "Returns one submission with its answers and attachments, which may be personal or confidential.",
+    "gorelo_get_v1_forms_form_id_responses": "Returns submitted form answers, which may be personal or confidential.",
+    "gorelo_get_v1_projects_project_id_comments": "Returns project comments, including private ones.",
+    "gorelo_get_v1_projects_project_id_comments_comment_id": "Returns one project comment, including private ones.",
+    "gorelo_get_v1_projects_project_id_tasks_task_id_comments": "Returns task comments, including private ones and approvals.",
+    "gorelo_get_v1_projects_project_id_tasks_task_id_comments_18a0a3": "Returns one task comment in full, including private ones.",
+    "gorelo_get_v1_tickets_ticket_id_comments_comment_id": "Returns one ticket comment in full, including private ones.",
+    "gorelo_get_v1_tickets_ticket_id_comments": "Returns ticket comments, including private ones and approvals.",
 }

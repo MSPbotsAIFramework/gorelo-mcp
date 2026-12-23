@@ -224,6 +224,8 @@ class GoreloClient:
                 fallback = f"Gorelo rejected the request for {method} {path}"
                 detail = _notifications_text(payload.get("Notifications"))
                 raise GoreloApiError(400, f"{fallback}: {detail}" if detail else fallback, write=write)
+            if write and payload in (None, {}, []):
+                raise GoreloApiError(resp.status_code, "Empty answer to a change", write=True, unknown=True)
             if write and isinstance(payload, dict) and payload.get("IsSuccess") is False:
                 raise GoreloApiError(resp.status_code, "Answer to a change says it failed without a reason", write=True, unknown=True)
             return payload
